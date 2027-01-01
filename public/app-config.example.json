@@ -1,0 +1,13 @@
+{
+  "orgUrl": "https://dev.azure.com/your-org",
+  "orgName": "your-org",
+  "projects": [
+    { "name": "Platform", "areaPaths": ["Platform"] },
+    { "name": "CoreDelivery", "areaPaths": ["CoreDelivery"] },
+    { "name": "DataInsights", "areaPaths": ["DataInsights"] }
+  ],
+  "entra": {
+    "tenantId": "00000000-0000-0000-0000-000000000000",
+    "clientId": "00000000-0000-0000-0000-000000000000"
+  }
+}

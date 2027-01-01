@@ -1,0 +1,468 @@
+<header class="toolbar">
+  <div class="toolbar-brand">
+    <div class="brand-icon" aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
+        <circle cx="5" cy="6" r="2.5"></circle>
+        <circle cx="19" cy="6" r="2.5"></circle>
+        <circle cx="12" cy="18" r="2.5"></circle>
+        <path d="M7.5 6h9M6.5 8l4.5 8M17.5 8l-4.5 8"></path>
+      </svg>
+    </div>
+
+    <div class="brand-copy">
+      <div class="brand-title-row">
+        <h1>ADO Work Item Forest</h1>
+        <div class="dataset-switcher" role="group" aria-label="Dataset">
+          <button
+            type="button"
+            class="dataset-btn"
+            [class.active]="dataset() === 'sample'"
+            [attr.aria-pressed]="dataset() === 'sample'"
+            (click)="onSetDataset('sample')"
+          >
+            Sample (24)
+          </button>
+          <button
+            type="button"
+            class="dataset-btn"
+            [class.active]="dataset() === 'scale'"
+            [attr.aria-pressed]="dataset() === 'scale'"
+            (click)="onSetDataset('scale')"
+          >
+            Scale (~124)
+          </button>
+          <button
+            type="button"
+            class="dataset-btn"
+            [class.active]="dataset() === 'live'"
+            [attr.aria-pressed]="dataset() === 'live'"
+            [title]="
+              isEntraConfigured()
+                ? 'Sign in with Entra ID and query live Azure DevOps projects'
+                : 'Configure Entra ID in public/app-config.json to enable live ADO'
+            "
+            (click)="onSetDataset('live')"
+          >
+            Live ADO
+          </button>
+        </div>
+      </div>
+
+      <p class="brand-subtitle">
+        {{ swimlaneCount() }} swimlanes &middot; {{ totalItems() }}
+        @if (isFiltered()) {
+          <span>/ {{ unfilteredTotal() }}</span>
+        }
+        items &middot;
+        <span class="dep-count">{{ dependencyCount() }} cross-board dep</span>
+      </p>
+    </div>
+  </div>
+
+  <div class="toolbar-controls">
+    <div class="search-field">
+      <svg
+        class="search-icon"
+        viewBox="0 0 20 20"
+        width="14"
+        height="14"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        aria-hidden="true"
+      >
+        <circle cx="8.5" cy="8.5" r="5.5"></circle>
+        <path d="M13 13l4 4" stroke-linecap="round"></path>
+      </svg>
+      <input
+        type="search"
+        class="search-input"
+        placeholder="Search ID, title, owner, tag..."
+        aria-label="Search work items"
+        [value]="filters().search"
+        (input)="onSearchInput($event)"
+      />
+      @if (filters().search) {
+        <button
+          type="button"
+          class="search-clear"
+          aria-label="Clear search"
+          (click)="onClearSearch()"
+        >
+          &times;
+        </button>
+      }
+    </div>
+
+    <div class="view-switcher" role="group" aria-label="View mode">
+      <button
+        type="button"
+        class="view-btn"
+        [class.active]="viewMode() === 'list'"
+        [attr.aria-pressed]="viewMode() === 'list'"
+        (click)="onSetViewMode('list')"
+      >
+        List
+      </button>
+      <button
+        type="button"
+        class="view-btn"
+        [class.active]="viewMode() === 'graph'"
+        [attr.aria-pressed]="viewMode() === 'graph'"
+        (click)="onSetViewMode('graph')"
+      >
+        Graph
+      </button>
+    </div>
+
+    @if (dataset() === 'live' && isAuthenticated()) {
+      <div class="filter-anchor" #projectsAnchor>
+        <button
+          type="button"
+          class="toggle-chip"
+          [class.active]="projectsOpen()"
+          [attr.aria-expanded]="projectsOpen()"
+          aria-haspopup="true"
+          (click)="onToggleProjectsPopover()"
+        >
+          <span>Projects</span>
+          <span class="filter-badge">{{ selectedProjects().length }}</span>
+        </button>
+
+        @if (projectsOpen()) {
+          <div class="summary-popover" role="dialog" aria-label="Select Azure DevOps projects">
+            <div class="summary-section">
+              <div class="summary-heading">
+                Azure DevOps Projects ({{ availableProjects().length }})
+              </div>
+              <input
+                type="search"
+                class="search-input"
+                style="padding-left: 10px"
+                placeholder="Filter projects..."
+                aria-label="Filter Azure DevOps projects"
+                [value]="projectSearch()"
+                (input)="onProjectSearchInput($event)"
+              />
+            </div>
+
+            <div class="projects-checklist">
+              @for (proj of filteredRemoteProjects(); track proj.id) {
+                <label class="popover-toggle">
+                  <input
+                    type="checkbox"
+                    [checked]="isDraftProjectSelected(proj.name)"
+                    (change)="onToggleDraftProject(proj.name)"
+                  />
+                  <span>{{ proj.name }}</span>
+                </label>
+              } @empty {
+                <span class="summary-sub">No matching projects found.</span>
+              }
+            </div>
+
+            <div class="projects-actions">
+              <button type="button" class="popover-reset-btn" (click)="onSelectAllProjects()">
+                All
+              </button>
+              <button type="button" class="popover-reset-btn" (click)="onClearDraftProjects()">
+                None
+              </button>
+              <button
+                type="button"
+                class="projects-apply-btn"
+                [disabled]="draftProjects().length === 0 || isLoadingLive()"
+                (click)="onApplyProjects()"
+              >
+                Load ({{ draftProjects().length }})
+              </button>
+            </div>
+
+            <div class="popover-footer projects-footer">
+              <span class="summary-sub" [title]="userDisplayName() ?? ''">
+                {{ userDisplayName() ?? 'Signed in' }}
+              </span>
+              <div class="projects-footer-btns">
+                <button type="button" class="popover-reset-btn" (click)="onRefreshLive()">
+                  Refresh
+                </button>
+                <button type="button" class="popover-reset-btn" (click)="onSignOutLive()">
+                  Sign out
+                </button>
+              </div>
+            </div>
+          </div>
+        }
+      </div>
+    }
+
+    <div class="filter-anchor" #summaryAnchor>
+      <button
+        type="button"
+        class="toggle-chip"
+        [class.active]="summaryOpen() || hasSummaryFilter()"
+        [attr.aria-expanded]="summaryOpen()"
+        aria-haspopup="true"
+        (click)="onToggleSummaryPopover()"
+      >
+        <span>Summary</span>
+        @if (summary().totalOrphans > 0 && !filters().stakeholderMode) {
+          <span class="filter-badge">{{ summary().totalOrphans }}</span>
+        }
+      </button>
+
+      @if (summaryOpen()) {
+        <div class="summary-popover" role="dialog" aria-label="Forest totals and orphan summary">
+          <div class="summary-section">
+            <div class="summary-heading">Totals by Tier ({{ summary().totalItems }})</div>
+            @for (row of visibleSummaryTiers(); track row.type) {
+              <button
+                type="button"
+                class="summary-row"
+                [class.active]="isTypeSummaryActive(row.type)"
+                [disabled]="row.total === 0"
+                (click)="onFilterByType(row.type)"
+              >
+                <span class="summary-row-left">
+                  <i class="dot" [class]="'dot-' + row.type.toLowerCase()"></i>
+                  <span>{{ getTypePluralLabel(row.type) }}</span>
+                </span>
+                <span class="summary-row-right">
+                  <span class="summary-sub">{{ row.active }} active &middot; {{ row.done }} done</span>
+                  <span class="summary-count">{{ row.total }}</span>
+                </span>
+              </button>
+            }
+          </div>
+
+          <div class="summary-section">
+            <div class="summary-heading">Orphans by Tier ({{ summary().totalOrphans }})</div>
+            @for (row of orphanRows(); track row.type) {
+              <button
+                type="button"
+                class="summary-row"
+                [class.active]="isOrphanTierActive(row.type)"
+                [disabled]="row.orphanCount === 0"
+                (click)="onFilterByOrphanTier(row.type)"
+              >
+                <span class="summary-row-left">
+                  <i class="dot" [class]="'dot-' + row.type.toLowerCase()"></i>
+                  <span>Orphan {{ row.type }}s</span>
+                </span>
+                <span
+                  class="summary-count"
+                  [class.summary-count-warn]="row.orphanCount > 0"
+                >
+                  {{ row.orphanCount }}
+                </span>
+              </button>
+            }
+          </div>
+
+          <div class="summary-section">
+            <div class="summary-heading">Pruning &amp; Health</div>
+            <button
+              type="button"
+              class="summary-row"
+              [class.active]="isHealthSummaryActive('missing-ac')"
+              [disabled]="summary().missingAcCount === 0"
+              (click)="onFilterByHealth('missing-ac')"
+            >
+              <span>Missing AC (Stories)</span>
+              <span
+                class="summary-count"
+                [class.summary-count-warn]="summary().missingAcCount > 0"
+              >
+                {{ summary().missingAcCount }}
+              </span>
+            </button>
+            <button
+              type="button"
+              class="summary-row"
+              [class.active]="isHealthSummaryActive('skipped-tier')"
+              [disabled]="summary().skippedTierCount === 0"
+              (click)="onFilterByHealth('skipped-tier')"
+            >
+              <span>Skipped Tier Parent</span>
+              <span
+                class="summary-count"
+                [class.summary-count-warn]="summary().skippedTierCount > 0"
+              >
+                {{ summary().skippedTierCount }}
+              </span>
+            </button>
+            <button
+              type="button"
+              class="summary-row"
+              [class.active]="isHealthSummaryActive('no-children')"
+              [disabled]="summary().noChildrenCount === 0"
+              (click)="onFilterByHealth('no-children')"
+            >
+              <span>Empty Parents (No Children)</span>
+              <span
+                class="summary-count"
+                [class.summary-count-warn]="summary().noChildrenCount > 0"
+              >
+                {{ summary().noChildrenCount }}
+              </span>
+            </button>
+            <button
+              type="button"
+              class="summary-row"
+              [class.active]="isHealthSummaryActive('blocked')"
+              [disabled]="summary().blockedCount === 0"
+              (click)="onFilterByHealth('blocked')"
+            >
+              <span>Blocked / At Risk</span>
+              <span
+                class="summary-count"
+                [class.summary-count-danger]="summary().blockedCount > 0"
+              >
+                {{ summary().blockedCount }}
+              </span>
+            </button>
+            <button
+              type="button"
+              class="summary-row"
+              [class.active]="filters().dependenciesOnly"
+              [disabled]="summary().crossBoardDependencyCount === 0"
+              (click)="onToggleDependenciesOnly()"
+            >
+              <span>Cross-Board Dependencies</span>
+              <span
+                class="summary-count"
+                [class.summary-count-danger]="summary().crossBoardDependencyCount > 0"
+              >
+                {{ summary().crossBoardDependencyCount }}
+              </span>
+            </button>
+          </div>
+
+          @if (hasSummaryFilter()) {
+            <div class="popover-footer">
+              <button type="button" class="popover-reset-btn" (click)="onClearSummaryFilter()">
+                Clear Summary Filter
+              </button>
+            </div>
+          }
+        </div>
+      }
+    </div>
+
+    <div class="filter-anchor" #filterAnchor>
+      <button
+        type="button"
+        class="toggle-chip filter-trigger"
+        [class.active]="filtersOpen() || activeFilterCount() > 0"
+        [attr.aria-expanded]="filtersOpen()"
+        aria-haspopup="true"
+        (click)="onToggleFiltersPopover()"
+      >
+        <svg
+          viewBox="0 0 20 20"
+          width="13"
+          height="13"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          aria-hidden="true"
+        >
+          <path d="M3 5h14l-5.5 6v4.5l-3 1.5V11L3 5z" stroke-linejoin="round"></path>
+        </svg>
+        <span>Filters</span>
+        @if (activeFilterCount() > 0) {
+          <span class="filter-badge">{{ activeFilterCount() }}</span>
+        }
+      </button>
+
+      @if (filtersOpen()) {
+        <div class="filter-popover" role="dialog" aria-label="Filter work items">
+          <div class="popover-section">
+            <div class="popover-heading">Display Toggles</div>
+            <label class="popover-toggle">
+              <input
+                type="checkbox"
+                [checked]="filters().hideClosed"
+                (change)="onToggleHideClosed()"
+              />
+              <span>Hide Closed / Done / Removed</span>
+            </label>
+          </div>
+
+          @if (availableAreaPaths().length > 0) {
+            <div class="popover-section">
+              <div class="popover-heading">Board / Area Path</div>
+              <div class="chip-grid">
+                @for (path of availableAreaPaths(); track path) {
+                  <button
+                    type="button"
+                    class="filter-chip"
+                    [class.active]="isAreaPathSelected(path)"
+                    [attr.aria-pressed]="isAreaPathSelected(path)"
+                    (click)="onToggleAreaPath(path)"
+                  >
+                    {{ path }}
+                  </button>
+                }
+              </div>
+            </div>
+          }
+
+          <div class="popover-section">
+            <div class="popover-heading">Pruning &amp; Health</div>
+            <div class="chip-grid">
+              @for (opt of healthOptions; track opt.flag) {
+                <button
+                  type="button"
+                  class="filter-chip"
+                  [class.active]="isHealthFlagSelected(opt.flag)"
+                  [attr.aria-pressed]="isHealthFlagSelected(opt.flag)"
+                  (click)="onToggleHealthFlag(opt.flag)"
+                >
+                  {{ opt.label }}
+                </button>
+              }
+            </div>
+          </div>
+
+          @if (hasAnyActiveFilter()) {
+            <div class="popover-footer">
+              <button type="button" class="popover-reset-btn" (click)="onResetFilters()">
+                Reset Filters
+              </button>
+            </div>
+          }
+        </div>
+      }
+    </div>
+
+    <button
+      type="button"
+      class="toggle-chip toggle-chip-danger"
+      [class.active]="filters().dependenciesOnly"
+      [attr.aria-pressed]="filters().dependenciesOnly"
+      (click)="onToggleDependenciesOnly()"
+    >
+      <span class="toggle-indicator"></span>
+      <span>Dependencies Only</span>
+    </button>
+
+    <button
+      type="button"
+      class="toggle-chip"
+      title="Hide technical IDs, tags, and internal health flags for business reviews"
+      [class.active]="filters().stakeholderMode"
+      [attr.aria-pressed]="filters().stakeholderMode"
+      (click)="onToggleStakeholderMode()"
+    >
+      <span class="toggle-indicator"></span>
+      <span>Stakeholder</span>
+    </button>
+
+    @if (hasSelection()) {
+      <button type="button" class="reset-btn" (click)="onClearSelection()">
+        Clear
+      </button>
+    }
+  </div>
+</header>

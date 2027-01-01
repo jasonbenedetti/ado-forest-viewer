@@ -1,0 +1,221 @@
+@if (item(); as current) {
+  <div class="drawer-backdrop" (click)="onClose()" aria-hidden="true"></div>
+  <aside class="inspector-drawer" aria-label="Work Item Inspector">
+    <div class="sheet-handle-wrap" aria-hidden="true">
+      <span class="sheet-handle"></span>
+    </div>
+
+    <div class="drawer-header">
+      <div class="header-badges">
+        <span class="type-pill" [class]="getTypeClass(current.type)">
+          {{ current.type }}
+        </span>
+        @if (showAdoWorkItemType()) {
+          <span class="ado-type-badge">{{ current.adoWorkItemType }}</span>
+        }
+        @if (adoItemUrl(); as url) {
+          <a
+            class="ado-link-pill"
+            [href]="url"
+            target="_blank"
+            rel="noopener noreferrer"
+            [title]="'Open #' + current.id + ' in Azure DevOps'"
+          >
+            <span>#{{ current.id }}</span>
+            <span class="ado-link-sep">&middot;</span>
+            <span>Open in ADO &#8599;</span>
+          </a>
+        } @else {
+          <span class="item-id mono">#{{ current.id }}</span>
+        }
+        <span class="state-badge" [class]="getStateClass(current.state)">
+          {{ current.state }}
+        </span>
+      </div>
+      <button
+        type="button"
+        class="close-btn"
+        aria-label="Close inspector"
+        (click)="onClose()"
+      >
+        &times;
+      </button>
+    </div>
+
+    <div class="drawer-body">
+      <h2 class="item-title">{{ current.title }}</h2>
+
+      @if (progress() || (!stakeholderMode() && healthFlags().length > 0)) {
+        <div class="summary-strip">
+          @if (progress(); as prog) {
+            <div
+              class="progress-rollup"
+              [title]="prog.completed + ' of ' + prog.total + ' completed'"
+            >
+              <span class="progress-track">
+                <span class="progress-fill" [style.width.%]="prog.percent"></span>
+              </span>
+              <span>{{ prog.completed }}/{{ prog.total }} ({{ prog.percent }}%)</span>
+            </div>
+          }
+          @if (!stakeholderMode() && healthFlags().length > 0) {
+            <div class="health-badges-row">
+              @for (flag of healthFlags(); track flag) {
+                <span class="health-badge" [class]="'health-' + flag">
+                  {{ getHealthLabel(flag) }}
+                </span>
+              }
+            </div>
+          }
+        </div>
+      }
+
+      <section class="content-section">
+        <h3>Description</h3>
+        @if (safeDescription(); as descHtml) {
+          <div class="rich-text-box" [innerHTML]="descHtml"></div>
+        } @else {
+          <p class="empty-note">No description provided.</p>
+        }
+      </section>
+
+      @if (current.type === 'Story' || current.acceptanceCriteria) {
+        <section class="content-section">
+          <h3>Acceptance Criteria</h3>
+          @if (safeAcceptanceCriteria(); as acHtml) {
+            <div class="rich-text-box ac-box" [innerHTML]="acHtml"></div>
+          } @else {
+            <div class="missing-ac-callout">
+              <strong>Missing Acceptance Criteria</strong>
+              <span>Add testable acceptance criteria before moving to Ready for development.</span>
+            </div>
+          }
+        </section>
+      }
+
+      <section class="meta-section">
+        <h3>Work Item Details</h3>
+        <dl class="meta-grid">
+          @if (showAdoWorkItemType()) {
+            <div class="meta-row">
+              <dt>ADO Work Item Type</dt>
+              <dd>{{ current.adoWorkItemType }}</dd>
+            </div>
+          }
+          <div class="meta-row">
+            <dt>Owner</dt>
+            <dd>{{ current.owner }}</dd>
+          </div>
+          <div class="meta-row">
+            <dt>Area Path</dt>
+            <dd class="mono">{{ current.areaPath }}</dd>
+          </div>
+          <div class="meta-row">
+            <dt>Team Project</dt>
+            <dd>{{ current.teamProject }}</dd>
+          </div>
+          <div class="meta-row">
+            <dt>Iteration</dt>
+            <dd class="mono">{{ current.iterationPath }}</dd>
+          </div>
+          @if (current.tags && current.tags.length > 0) {
+            <div class="meta-row">
+              <dt>Tags</dt>
+              <dd class="tags-list">
+                @for (tag of current.tags; track tag) {
+                  <span class="tag-chip">{{ tag }}</span>
+                }
+              </dd>
+            </div>
+          }
+        </dl>
+      </section>
+
+      <section class="links-section">
+        <h3>Incoming Links ({{ incomingLinks().length }})</h3>
+        @if (incomingLinks().length === 0) {
+          <p class="empty-note">No incoming hierarchy or dependency links.</p>
+        } @else {
+          <ul class="link-list">
+            @for (link of incomingLinks(); track link.targetItem.id + link.relationLabel) {
+              <li>
+                <button
+                  type="button"
+                  class="link-card"
+                  [class.link-dependency]="link.kind === 'dependency'"
+                  (click)="onNavigateToItem(link.targetItem.id)"
+                >
+                  <div class="link-card-top">
+                    <span class="rel-badge" [class.rel-dep]="link.kind === 'dependency'">
+                      {{ link.relationLabel }}
+                    </span>
+                    @if (link.isCrossBoard) {
+                      <span class="cross-board-badge">Cross-Board</span>
+                    }
+                    <span class="link-id mono">#{{ link.targetItem.id }}</span>
+                  </div>
+                  <div class="link-title">{{ link.targetItem.title }}</div>
+                  <div class="link-meta">
+                    <span>{{ link.targetItem.type }}</span>
+                    <span>&middot;</span>
+                    <span class="state-badge" [class]="getStateClass(link.targetItem.state)">
+                      {{ link.targetItem.state }}
+                    </span>
+                    <span>&middot;</span>
+                    <span class="mono">{{ link.targetItem.areaPath }}</span>
+                  </div>
+                  @if (link.comment) {
+                    <div class="link-comment">{{ link.comment }}</div>
+                  }
+                </button>
+              </li>
+            }
+          </ul>
+        }
+      </section>
+
+      <section class="links-section">
+        <h3>Outgoing Links ({{ outgoingLinks().length }})</h3>
+        @if (outgoingLinks().length === 0) {
+          <p class="empty-note">No outgoing hierarchy or dependency links.</p>
+        } @else {
+          <ul class="link-list">
+            @for (link of outgoingLinks(); track link.targetItem.id + link.relationLabel) {
+              <li>
+                <button
+                  type="button"
+                  class="link-card"
+                  [class.link-dependency]="link.kind === 'dependency'"
+                  (click)="onNavigateToItem(link.targetItem.id)"
+                >
+                  <div class="link-card-top">
+                    <span class="rel-badge" [class.rel-dep]="link.kind === 'dependency'">
+                      {{ link.relationLabel }}
+                    </span>
+                    @if (link.isCrossBoard) {
+                      <span class="cross-board-badge">Cross-Board</span>
+                    }
+                    <span class="link-id mono">#{{ link.targetItem.id }}</span>
+                  </div>
+                  <div class="link-title">{{ link.targetItem.title }}</div>
+                  <div class="link-meta">
+                    <span>{{ link.targetItem.type }}</span>
+                    <span>&middot;</span>
+                    <span class="state-badge" [class]="getStateClass(link.targetItem.state)">
+                      {{ link.targetItem.state }}
+                    </span>
+                    <span>&middot;</span>
+                    <span class="mono">{{ link.targetItem.areaPath }}</span>
+                  </div>
+                  @if (link.comment) {
+                    <div class="link-comment">{{ link.comment }}</div>
+                  }
+                </button>
+              </li>
+            }
+          </ul>
+        }
+      </section>
+    </div>
+  </aside>
+}

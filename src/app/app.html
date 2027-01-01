@@ -1,0 +1,88 @@
+<div class="app-shell">
+  <app-toolbar
+    [viewMode]="viewMode()"
+    [dataset]="dataset()"
+    [filters]="filters()"
+    [summary]="summaryMetrics()"
+    [availableAreaPaths]="availableAreaPaths()"
+    [availableProjects]="availableProjects()"
+    [selectedProjects]="selectedProjects()"
+    [isEntraConfigured]="isEntraConfigured()"
+    [isAuthenticated]="isAuthenticated()"
+    [isLoadingLive]="isLoadingLive()"
+    [userDisplayName]="userDisplayName()"
+    [totalItems]="layout().nodes.length"
+    [unfilteredTotal]="workItems().length"
+    [swimlaneCount]="layout().swimlanes.length"
+    [dependencyCount]="layout().dependencyEdgeIds.size"
+    [hasSelection]="selectedItemId() !== null"
+    (viewModeChange)="onViewModeChange($event)"
+    (datasetChange)="onDatasetChange($event)"
+    (applyLiveProjects)="onApplyLiveProjects($event)"
+    (refreshLive)="onRefreshLive()"
+    (signOutLive)="onSignOutLive()"
+    (filtersChange)="onFiltersChange($event)"
+    (resetFilters)="onResetFilters()"
+    (clearSelection)="onClearSelection()"
+  />
+
+  @if (isLoadingLive() || liveError()) {
+    <div class="status-strip" [class.status-strip-error]="liveError()">
+      @if (isLoadingLive()) {
+        <span>Loading work items from Azure DevOps&hellip;</span>
+      } @else if (liveError(); as err) {
+        <span>{{ err }}</span>
+        <button type="button" class="status-retry-btn" (click)="onRefreshLive()">Retry</button>
+      }
+    </div>
+  }
+
+  <main class="workspace-body">
+    @if (viewMode() === 'graph') {
+      <app-forest-canvas
+        [layout]="layout()"
+        [selectedItemId]="selectedItemId()"
+        [lineageFocus]="lineageFocus()"
+        [dependenciesOnly]="filters().dependenciesOnly"
+        [stakeholderMode]="filters().stakeholderMode"
+        [activeDepth]="activeDepth()"
+        [hasAnyCollapsed]="hasAnyCollapsed()"
+        [focusRequest]="focusRequest()"
+        (selectNode)="onSelectNode($event)"
+        (canvasClick)="onClearSelection()"
+        (toggleNodeCollapse)="onToggleNodeCollapse($event)"
+        (toggleLaneCollapse)="onToggleLaneCollapse($event)"
+        (collapseDepthChange)="onSetCollapseDepth($event)"
+        (expandAll)="onExpandAll()"
+        (collapseAll)="onCollapseAll()"
+      />
+    } @else {
+      <app-forest-list
+        [layout]="layout()"
+        [allItems]="workItems()"
+        [selectedItemId]="selectedItemId()"
+        [lineageFocus]="lineageFocus()"
+        [dependenciesOnly]="filters().dependenciesOnly"
+        [stakeholderMode]="filters().stakeholderMode"
+        [activeDepth]="activeDepth()"
+        [hasAnyCollapsed]="hasAnyCollapsed()"
+        (selectNode)="onSelectNode($event)"
+        (toggleNodeCollapse)="onToggleNodeCollapse($event)"
+        (toggleLaneCollapse)="onToggleLaneCollapse($event)"
+        (collapseDepthChange)="onSetCollapseDepth($event)"
+        (expandAll)="onExpandAll()"
+        (collapseAll)="onCollapseAll()"
+      />
+    }
+
+    <app-inspector-drawer
+      [item]="selectedItem()"
+      [links]="selectedItemLinks()"
+      [healthFlags]="selectedItemHealthFlags()"
+      [progress]="selectedItemProgress()"
+      [stakeholderMode]="filters().stakeholderMode"
+      (closeDrawer)="onClearSelection()"
+      (selectItemId)="onNavigateToNode($event)"
+    />
+  </main>
+</div>

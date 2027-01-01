@@ -1,0 +1,355 @@
+<div class="canvas-wrapper" (click)="onBackgroundClick()">
+  <div
+    class="legend-bar"
+    [class.legend-open-mobile]="legendExpandedMobile()"
+    (click)="$event.stopPropagation()"
+  >
+    <button
+      type="button"
+      class="legend-mobile-toggle"
+      [attr.aria-expanded]="legendExpandedMobile()"
+      (click)="toggleMobileLegend($event)"
+    >
+      <span>Legend</span>
+      <span>{{ legendExpandedMobile() ? '▲' : '▼' }}</span>
+    </button>
+
+    <div class="legend-content">
+      <div class="legend-group">
+        <span class="legend-label">Tiers:</span>
+        @for (tier of layout().tiers; track tier.type) {
+          <span class="legend-swatch">
+            <i class="dot" [class]="'dot-' + tier.type.toLowerCase()"></i>
+            {{ getTierLabel(tier.type) }}
+          </span>
+        }
+      </div>
+
+      <div class="legend-divider"></div>
+
+      <div class="legend-group">
+        <span class="legend-label">Links:</span>
+        <span class="legend-edge">
+          <svg width="28" height="10" aria-hidden="true">
+            <line x1="0" y1="5" x2="26" y2="5" class="legend-line-hierarchy" />
+          </svg>
+          Hierarchy (Parent &rarr; Child)
+        </span>
+        <span class="legend-edge legend-edge-dep">
+          <svg width="28" height="10" aria-hidden="true">
+            <line x1="0" y1="5" x2="26" y2="5" class="legend-line-dep" />
+          </svg>
+          Cross-Board Dependency (Depends On)
+        </span>
+      </div>
+
+      <div class="legend-hint">Drag to pan &middot; Ctrl+scroll to zoom &middot; Click any card to inspect</div>
+    </div>
+  </div>
+
+  <div
+    class="canvas-scroll"
+    [class.is-panning]="isPanning()"
+    #scrollContainer
+    (pointerdown)="onPointerDown($event)"
+    (pointermove)="onPointerMove($event)"
+    (pointerup)="onPointerUp($event)"
+    (pointercancel)="onPointerUp($event)"
+    (wheel)="onWheel($event)"
+  >
+    @if (isEmpty()) {
+      <div class="empty-state" role="status">
+        <p class="empty-state-title">No work items match the current filters.</p>
+      </div>
+    } @else {
+      <div
+        class="canvas-zoom-shell"
+        [style.width.px]="layout().canvasWidth * zoom()"
+        [style.height.px]="layout().canvasHeight * zoom()"
+      >
+        <div
+          class="canvas-stage"
+          [style.width.px]="layout().canvasWidth"
+          [style.height.px]="layout().canvasHeight"
+          [style.transform]="'scale(' + zoom() + ')'"
+        >
+          <!-- Tier Column Headers -->
+          @for (tier of layout().tiers; track tier.type) {
+            <div
+              class="tier-header"
+              [style.left.px]="tier.x"
+              [style.width.px]="tier.width"
+            >
+              <span class="tier-dot" [class]="'dot-' + tier.type.toLowerCase()"></span>
+              <span>{{ getTierLabel(tier.type) }}</span>
+            </div>
+          }
+
+          <!-- Swimlanes -->
+          @for (lane of layout().swimlanes; track lane.id) {
+            <section
+              class="swimlane"
+              [class.swimlane-unassigned]="!lane.hasEpicTier"
+              [class.swimlane-collapsed]="lane.isCollapsed"
+              [style.left.px]="lane.x"
+              [style.top.px]="lane.y"
+              [style.width.px]="lane.width"
+              [style.height.px]="lane.height"
+            >
+              <div class="swimlane-header">
+                <div class="swimlane-header-left">
+                  <button
+                    type="button"
+                    class="collapse-btn"
+                    [attr.aria-expanded]="!lane.isCollapsed"
+                    [attr.aria-label]="(lane.isCollapsed ? 'Expand ' : 'Collapse ') + lane.title"
+                    (click)="onToggleLaneCollapse($event, lane.id)"
+                  >
+                    {{ lane.isCollapsed ? '+' : '&minus;' }}
+                  </button>
+                  <div class="swimlane-title-group">
+                    <span class="swimlane-title">{{ lane.title }}</span>
+                    <span class="swimlane-subtitle mono">{{ lane.subtitle }}</span>
+                  </div>
+                </div>
+                <div class="swimlane-meta">
+                  @if (lane.progress; as prog) {
+                    <span
+                      class="progress-rollup"
+                      [title]="prog.completed + ' of ' + prog.total + ' completed'"
+                    >
+                      <span class="progress-track">
+                        <span class="progress-fill" [style.width.%]="prog.percent"></span>
+                      </span>
+                      <span>{{ prog.completed }}/{{ prog.total }}</span>
+                    </span>
+                  }
+                  <span
+                    class="lane-badge"
+                    [class.lane-badge-unassigned]="!lane.hasEpicTier"
+                  >
+                    {{ lane.badgeText }}
+                  </span>
+                  <span class="lane-count">
+                    {{ lane.isCollapsed ? lane.totalItemCount + ' hidden' : lane.itemCount + ' items' }}
+                  </span>
+                </div>
+              </div>
+            </section>
+          }
+
+          <!-- SVG Edge Layer -->
+          <svg
+            class="edges-svg"
+            [attr.width]="layout().canvasWidth"
+            [attr.height]="layout().canvasHeight"
+            [attr.viewBox]="'0 0 ' + layout().canvasWidth + ' ' + layout().canvasHeight"
+          >
+            <defs>
+              <marker
+                id="arrow-hierarchy"
+                viewBox="0 0 10 10"
+                refX="8.5"
+                refY="5"
+                markerWidth="6"
+                markerHeight="6"
+                orient="auto-start-reverse"
+              >
+                <path d="M 0 1.5 L 9 5 L 0 8.5 z" class="marker-hierarchy" />
+              </marker>
+              <marker
+                id="arrow-hierarchy-active"
+                viewBox="0 0 10 10"
+                refX="8.5"
+                refY="5"
+                markerWidth="6.5"
+                markerHeight="6.5"
+                orient="auto-start-reverse"
+              >
+                <path d="M 0 1.5 L 9 5 L 0 8.5 z" class="marker-hierarchy-active" />
+              </marker>
+              <marker
+                id="arrow-dependency"
+                viewBox="0 0 10 10"
+                refX="8.5"
+                refY="5"
+                markerWidth="7"
+                markerHeight="7"
+                orient="auto-start-reverse"
+              >
+                <path d="M 0 1 L 9.5 5 L 0 9 z" class="marker-dependency" />
+              </marker>
+            </defs>
+
+            <!-- Vertical Dashed Column Guides -->
+            @for (dividerX of tierDividers(); track dividerX) {
+              <line
+                class="tier-divider-line"
+                [attr.x1]="dividerX"
+                y1="56"
+                [attr.x2]="dividerX"
+                [attr.y2]="layout().canvasHeight - 24"
+              />
+            }
+
+            <!-- Solid Hierarchy Edges -->
+            @for (edge of hierarchyEdges(); track edge.id) {
+              <path
+                class="edge-path edge-hierarchy"
+                [class.edge-dimmed]="isEdgeDimmed(edge)"
+                [class.edge-highlighted]="isEdgeHighlighted(edge)"
+                [attr.d]="edge.path"
+                [attr.marker-end]="
+                  isEdgeHighlighted(edge) ? 'url(#arrow-hierarchy-active)' : 'url(#arrow-hierarchy)'
+                "
+              />
+            }
+
+            <!-- Dashed Cross-Board Dependency Edges -->
+            @for (edge of dependencyEdges(); track edge.id) {
+              <g
+                class="dependency-edge-group"
+                [class.edge-dimmed]="isEdgeDimmed(edge)"
+              >
+                <path
+                  class="edge-path edge-dependency"
+                  [class.edge-highlighted]="isEdgeHighlighted(edge)"
+                  [attr.d]="edge.path"
+                  marker-end="url(#arrow-dependency)"
+                />
+                @if (edge.label) {
+                  <g [attr.transform]="'translate(' + edge.labelX + ',' + edge.labelY + ')'">
+                    <rect
+                      [attr.x]="-((edge.labelWidth ?? 136) / 2)"
+                      y="-12"
+                      [attr.width]="edge.labelWidth ?? 136"
+                      height="24"
+                      rx="12"
+                      class="dep-label-bg"
+                    />
+                    <text text-anchor="middle" dy="4" class="dep-label-text">
+                      {{ edge.label }}
+                    </text>
+                  </g>
+                }
+              </g>
+            }
+          </svg>
+
+          <!-- Work Item Cards -->
+          @for (node of layout().nodes; track node.item.id) {
+            <div
+              role="button"
+              tabindex="0"
+              class="node-card"
+              [class]="getTierBorderClass(node.item.type)"
+              [class.node-selected]="isNodeSelected(node)"
+              [class.node-dimmed]="isNodeDimmed(node)"
+              [class.node-has-dep]="node.hasDependency"
+              [class.node-dep-focus]="dependenciesOnly() && node.hasDependency"
+              [style.left.px]="node.x"
+              [style.top.px]="node.y"
+              [style.width.px]="node.width"
+              [style.height.px]="node.height"
+              (click)="onNodeClick($event, node.item.id)"
+              (keydown.enter)="onNodeKeydown($event, node.item.id)"
+              (keydown.space)="onNodeKeydown($event, node.item.id)"
+              (mouseenter)="onNodeMouseEnter(node.item.id)"
+              (mouseleave)="onNodeMouseLeave(node.item.id)"
+            >
+              <div class="node-top">
+                <span class="node-type-id">
+                  @if (node.hasChildren) {
+                    <button
+                      type="button"
+                      class="collapse-btn node-collapse-btn"
+                      [attr.aria-expanded]="!node.isCollapsed"
+                      [attr.aria-label]="(node.isCollapsed ? 'Expand ' : 'Collapse ') + node.item.title"
+                      (click)="onToggleNodeCollapse($event, node.item.id)"
+                    >
+                      {{ node.isCollapsed ? '+' : '&minus;' }}
+                    </button>
+                  }
+                  <span class="node-type">{{ getDisplayType(node.item) }}</span>
+                  @if (!stakeholderMode()) {
+                    <span class="node-id mono">#{{ node.item.id }}</span>
+                  }
+                  @if (node.isCollapsed && node.hiddenDescendantCount > 0) {
+                    <span class="collapsed-count-pill">+{{ node.hiddenDescendantCount }}</span>
+                  }
+                </span>
+                <span class="state-badge" [class]="getStateClass(node.item.state)">
+                  {{ node.item.state }}
+                </span>
+              </div>
+
+              <div class="node-title" [title]="node.item.title">
+                {{ node.item.title }}
+              </div>
+
+              <div class="node-footer">
+                <span class="node-owner" [title]="node.item.owner">{{ node.item.owner }}</span>
+                <div class="node-footer-meta">
+                  @if (node.progress; as prog) {
+                    <span
+                      class="progress-rollup"
+                      [title]="prog.completed + ' of ' + prog.total + ' completed'"
+                    >
+                      <span class="progress-track">
+                        <span class="progress-fill" [style.width.%]="prog.percent"></span>
+                      </span>
+                      <span>{{ prog.completed }}/{{ prog.total }}</span>
+                    </span>
+                  }
+                  @if (!stakeholderMode()) {
+                    @for (flag of node.healthFlags; track flag) {
+                      <span class="health-badge" [class]="'health-' + flag">
+                        {{ getHealthLabel(flag) }}
+                      </span>
+                    }
+                  }
+                  @if (node.hasDependency) {
+                    <span class="node-dep-tag" title="Has cross-board dependency">
+                      {{ node.dependencyCount > 1 ? 'Dep ×' + node.dependencyCount : 'Dep' }}
+                    </span>
+                  }
+                </div>
+              </div>
+            </div>
+          }
+        </div>
+      </div>
+    }
+  </div>
+
+  <div class="zoom-controls" (click)="$event.stopPropagation()" aria-label="Canvas controls">
+    <div class="depth-switcher" role="group" aria-label="Collapse to tier depth">
+      <span class="depth-label">Depth:</span>
+      @for (opt of depthOptions; track opt.depth) {
+        <button
+          type="button"
+          class="depth-btn"
+          [class.active]="activeDepth() === opt.depth"
+          [attr.aria-pressed]="activeDepth() === opt.depth"
+          (click)="onSetDepth($event, opt.depth)"
+        >
+          {{ opt.label }}
+        </button>
+      }
+    </div>
+    <span class="controls-divider" aria-hidden="true"></span>
+    <button type="button" class="zoom-btn" aria-label="Zoom out" (click)="zoomOut($event)">
+      &minus;
+    </button>
+    <button
+      type="button"
+      class="zoom-btn zoom-readout mono"
+      (click)="resetZoom($event)"
+      title="Reset to 100%"
+    >
+      {{ zoomPercent() }}%
+    </button>
+    <button type="button" class="zoom-btn" aria-label="Zoom in" (click)="zoomIn($event)">+</button>
+    <button type="button" class="zoom-btn zoom-fit" (click)="fitToWidth($event)">Fit</button>
+  </div>
+</div>

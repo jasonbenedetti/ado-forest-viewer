@@ -1,0 +1,205 @@
+<div class="list-viewport">
+  <div class="list-container">
+    @if (swimlaneGroups().length > 0) {
+      <div class="list-actions-bar">
+        <div class="depth-switcher" role="group" aria-label="Collapse to tier depth">
+          <span class="depth-label">Depth:</span>
+          @for (opt of depthOptions; track opt.depth) {
+            <button
+              type="button"
+              class="depth-btn"
+              [class.active]="activeDepth() === opt.depth"
+              [attr.aria-pressed]="activeDepth() === opt.depth"
+              (click)="collapseDepthChange.emit(opt.depth)"
+            >
+              {{ opt.label }}
+            </button>
+          }
+        </div>
+      </div>
+
+      @for (group of swimlaneGroups(); track group.lane.id) {
+        <section
+          class="lane-section"
+          [class.lane-unassigned]="!group.lane.hasEpicTier"
+        >
+          <div class="lane-header">
+            <div class="lane-header-left">
+              <button
+                type="button"
+                class="collapse-btn collapse-btn-lane"
+                [attr.aria-expanded]="!group.lane.isCollapsed"
+                [attr.aria-label]="
+                  (group.lane.isCollapsed ? 'Expand ' : 'Minimise ') + group.lane.title
+                "
+                (click)="onToggleLaneCollapse($event, group.lane.id)"
+              >
+                {{ group.lane.isCollapsed ? '+' : '−' }}
+              </button>
+              <div class="lane-title-block">
+                <h2>{{ group.lane.title }}</h2>
+                @if (!stakeholderMode()) {
+                  <p class="lane-subtitle mono">{{ group.lane.subtitle }}</p>
+                }
+              </div>
+            </div>
+            <div class="lane-badges">
+              @if (group.lane.progress; as prog) {
+                <span
+                  class="progress-rollup"
+                  [title]="prog.completed + ' of ' + prog.total + ' completed'"
+                >
+                  <span class="progress-track">
+                    <span class="progress-fill" [style.width.%]="prog.percent"></span>
+                  </span>
+                  <span>{{ prog.percent }}%</span>
+                </span>
+              }
+              <span
+                class="lane-badge"
+                [class.lane-badge-unassigned]="!group.lane.hasEpicTier"
+              >
+                {{ group.lane.badgeText }}
+              </span>
+              <span class="lane-count">{{ group.lane.totalItemCount }} items</span>
+            </div>
+          </div>
+
+          @if (!group.lane.isCollapsed) {
+            <div class="tree-rows">
+              @for (row of group.rows; track row.node.item.id) {
+                <div class="tree-row" [style.--depth]="row.depth">
+                  @if (row.depth > 0) {
+                    <span class="tree-connector" aria-hidden="true"></span>
+                  }
+
+                  <div
+                    class="tree-card"
+                    role="button"
+                    tabindex="0"
+                    [class]="getTierBorderClass(row.node.item.type)"
+                    [class.card-selected]="selectedItemId() === row.node.item.id"
+                    [class.card-dimmed]="isDimmed(row.node)"
+                    [class.card-dep-focus]="dependenciesOnly() && row.node.hasDependency"
+                    (click)="onCardClick(row.node.item.id)"
+                    (keydown.enter)="onCardClick(row.node.item.id)"
+                    (keydown.space)="onCardClick(row.node.item.id)"
+                  >
+                    <div class="card-top">
+                      <span class="card-type-id">
+                        @if (row.node.hasChildren) {
+                          <button
+                            type="button"
+                            class="collapse-btn"
+                            [attr.aria-expanded]="!row.node.isCollapsed"
+                            [attr.aria-label]="
+                              (row.node.isCollapsed ? 'Expand ' : 'Minimise ') +
+                              row.node.item.title
+                            "
+                            (click)="onToggleNodeCollapse($event, row.node.item.id)"
+                          >
+                            {{ row.node.isCollapsed ? '+' : '−' }}
+                          </button>
+                        }
+                        <span class="type-pill" [class]="getTypeClass(row.node.item.type)">
+                          {{ getDisplayType(row.node.item) }}
+                        </span>
+                        @if (!stakeholderMode()) {
+                          <span class="card-id mono">#{{ row.node.item.id }}</span>
+                        }
+                        @if (row.node.isCollapsed && row.node.hiddenDescendantCount > 0) {
+                          <span class="collapsed-count-pill">
+                            +{{ row.node.hiddenDescendantCount }} hidden
+                          </span>
+                        }
+                      </span>
+
+                      <span class="card-top-right">
+                        @if (row.node.progress; as prog) {
+                          <span
+                            class="progress-rollup"
+                            [title]="prog.completed + ' of ' + prog.total + ' completed'"
+                          >
+                            <span class="progress-track">
+                              <span
+                                class="progress-fill"
+                                [style.width.%]="prog.percent"
+                              ></span>
+                            </span>
+                            <span>{{ prog.percent }}%</span>
+                          </span>
+                        }
+                        <span
+                          class="state-badge"
+                          [class]="getStateClass(row.node.item.state)"
+                        >
+                          {{ row.node.item.state }}
+                        </span>
+                      </span>
+                    </div>
+
+                    <div class="card-title">{{ row.node.item.title }}</div>
+
+                    <div class="card-footer">
+                      <div class="card-meta">
+                        <span>{{ row.node.item.owner }}</span>
+                        @if (!stakeholderMode()) {
+                          <span>&middot;</span>
+                          <span class="mono">{{ row.node.item.teamProject }}</span>
+                        }
+                      </div>
+
+                      @if (!stakeholderMode() && row.node.healthFlags.length > 0) {
+                        <div class="card-health-badges">
+                          @for (flag of row.node.healthFlags; track flag) {
+                            <span class="health-badge" [class]="'health-' + flag">
+                              {{ getHealthLabel(flag) }}
+                            </span>
+                          }
+                        </div>
+                      }
+                    </div>
+
+                    @if (row.dependencyLinks.length > 0) {
+                      <div class="dep-chips">
+                        @for (
+                          dep of row.dependencyLinks;
+                          track dep.targetItem.id + dep.relationLabel
+                        ) {
+                          <button
+                            type="button"
+                            class="dep-chip"
+                            (click)="onDependencyChipClick($event, dep.targetItem.id)"
+                          >
+                            <span class="dep-chip-rel">{{ dep.relationLabel }}</span>
+                            @if (stakeholderMode()) {
+                              <span class="dep-chip-target">
+                                {{ dep.targetItem.title }} &middot; {{ dep.targetItem.state }}
+                              </span>
+                            } @else {
+                              <span class="dep-chip-target mono">
+                                #{{ dep.targetItem.id }} &middot; {{ dep.targetItem.state }}
+                              </span>
+                            }
+                            @if (dep.isCrossBoard) {
+                              <span class="dep-chip-board">Cross-Board</span>
+                            }
+                          </button>
+                        }
+                      </div>
+                    }
+                  </div>
+                </div>
+              }
+            </div>
+          }
+        </section>
+      }
+    } @else {
+      <div class="empty-state" role="status">
+        <h3>No matching work items</h3>
+        <p>Adjust your search, area path, or health filters to view items in the forest.</p>
+      </div>
+    }
+  </div>
+</div>
